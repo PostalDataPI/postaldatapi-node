@@ -1,52 +1,39 @@
 {
   "name": "postaldatapi",
   "version": "0.1.0",
-  "description": "Official Node.js/TypeScript SDK for the PostalDataPI postal code API",
+  "description": "Official Node.js/TypeScript SDK for the PostalDataPI global postal code API",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
-    "dist"
+    "dist/"
   ],
   "scripts": {
     "build": "tsc",
-    "test": "jest"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run build"
   },
-  "author": "Thom Ives",
-  "license": "MIT",
   "keywords": [
     "postal-code",
-    "zip-code",
-    "postcode",
+    "zipcode",
     "geocoding",
-    "address",
-    "validation",
-    "api-client",
-    "sdk"
+    "api",
+    "sdk",
+    "typescript"
   ],
+  "author": "Thom Ives <thom@postaldatapi.com>",
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ThomIves/postaldatapi-node.git"
+    "url": "https://github.com/PostalDataPI/postaldatapi-node.git"
   },
+  "homepage": "https://postaldatapi.com",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=18"
   },
   "devDependencies": {
-    "@types/jest": "^29.5.12",
-    "@types/node": "^20.11.0",
-    "jest": "^29.7.0",
-    "ts-jest": "^29.2.0",
-    "typescript": "^5.4.0"
-  },
-  "jest": {
-    "testEnvironment": "node",
-    "testMatch": [
-      "**/tests/**/*.test.ts"
-    ],
-    "moduleNameMapper": {
-      "^(\\.{1,2}/.*)\\.js$": "$1"
-    },
-    "transform": {
-      "^.+\\.tsx?$": ["ts-jest", {}]
-    }
+    "@types/node": "^25.4.0",
+    "typescript": "^5.5.0",
+    "vitest": "^3.0.0"
   }
 }

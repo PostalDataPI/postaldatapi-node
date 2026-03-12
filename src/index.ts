@@ -1,12 +1,19 @@
-export { PostalDataPI } from "./client.js";
-export type { PostalDataPIOptions } from "./client.js";
-export { PostalDataAPIError } from "./errors.js";
+export { PostalDataPI } from "./client";
+export {
+  PostalDataPIError,
+  AuthenticationError,
+  NotFoundError,
+  ValidationError,
+  RateLimitError,
+  InsufficientBalanceError,
+  ServerError,
+} from "./errors";
 export type {
-  AboutResponse,
-  CitySearchResponse,
+  PostalDataPIOptions,
+  LookupResult,
+  ValidateResult,
   CitySearchResult,
-  LookupResponse,
-  MetazipResponse,
-  PostalCodeRecord,
-  ValidateResponse,
-} from "./types.js";
+  MetazipResult,
+  RateLimit,
+  RateLimitWindow,
+} from "./types";

@@ -1,232 +1,186 @@
-import { PostalDataPI, PostalDataAPIError } from "../src/index";
+import { describe, it, expect } from "vitest";
+import {
+  PostalDataPI,
+  AuthenticationError,
+  NotFoundError,
+  ValidationError,
+} from "../src/index";
+import type {
+  LookupResult,
+  ValidateResult,
+  CitySearchResult,
+  MetazipResult,
+} from "../src/index";
 
-// ---------------------------------------------------------------------------
-// Fetch mock setup
-// ---------------------------------------------------------------------------
+const BASE_URL = process.env.TEST_BASE_URL ?? "http://localhost:3000";
+const API_KEY = process.env.TEST_API_KEY ?? "";
 
-const mockFetch = jest.fn();
-global.fetch = mockFetch as typeof fetch;
-
-function mockSuccess(body: unknown): void {
-  mockFetch.mockResolvedValueOnce({
-    ok: true,
-    status: 200,
-    headers: { get: () => "application/json" },
-    json: async () => body,
-  });
+function client(): PostalDataPI {
+  return new PostalDataPI({ apiKey: API_KEY, baseUrl: BASE_URL });
 }
 
-function mockFailure(status: number, body: unknown): void {
-  mockFetch.mockResolvedValueOnce({
-    ok: false,
-    status,
-    statusText: "Error",
-    headers: { get: () => "application/json" },
-    json: async () => body,
-  });
-}
+const requiresKey = API_KEY ? it : it.skip;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// -- Constructor tests --
 
-function makeClient(): PostalDataPI {
-  return new PostalDataPI({ apiKey: "test-key-123", baseUrl: "https://test.example.com/api" });
-}
-
-function lastCallBody(): Record<string, unknown> {
-  const call = mockFetch.mock.calls[mockFetch.mock.calls.length - 1];
-  return JSON.parse((call as [string, RequestInit])[1].body as string) as Record<string, unknown>;
-}
-
-function lastCallUrl(): string {
-  const call = mockFetch.mock.calls[mockFetch.mock.calls.length - 1];
-  return (call as [string, RequestInit])[0] as string;
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-beforeEach(() => {
-  mockFetch.mockClear();
-});
-
-describe("PostalDataPI constructor", () => {
-  it("throws when apiKey is missing", () => {
+describe("Constructor", () => {
+  it("requires apiKey", () => {
     expect(() => new PostalDataPI({ apiKey: "" })).toThrow("apiKey is required");
   });
 
-  it("uses default base URL when none supplied", () => {
-    const client = new PostalDataPI({ apiKey: "k" });
-    // Verify by inspecting that a call goes to the production URL
-    mockSuccess({ found: true });
-    return client.lookup("90210").then(() => {
-      expect(lastCallUrl()).toContain("postaldatapi.com");
+  it("strips trailing slash from baseUrl", () => {
+    const c = new PostalDataPI({
+      apiKey: "test",
+      baseUrl: "https://example.com/",
     });
+    expect((c as unknown as Record<string, string>)["baseUrl"]).toBe(
+      "https://example.com"
+    );
+  });
+
+  it("uses default timeout", () => {
+    const c = new PostalDataPI({ apiKey: "test" });
+    expect((c as unknown as Record<string, number>)["timeout"]).toBe(10_000);
+  });
+
+  it("accepts custom timeout", () => {
+    const c = new PostalDataPI({ apiKey: "test", timeout: 30_000 });
+    expect((c as unknown as Record<string, number>)["timeout"]).toBe(30_000);
   });
 });
 
-describe("lookup()", () => {
-  it("sends POST to /lookup with apiKey and zipCode", async () => {
-    const client = makeClient();
-    mockSuccess({ postal_code: "90210", country: "US", found: true, data: null });
+// -- Authentication tests --
 
-    const result = await client.lookup("90210");
-
-    expect(lastCallUrl()).toBe("https://test.example.com/api/lookup");
-    expect(lastCallBody()).toMatchObject({ apiKey: "test-key-123", zipCode: "90210" });
-    expect(result.postal_code).toBe("90210");
+describe("Authentication", () => {
+  it("rejects invalid API key", async () => {
+    const c = new PostalDataPI({ apiKey: "invalid-key", baseUrl: BASE_URL });
+    await expect(c.lookup("90210")).rejects.toThrow(AuthenticationError);
   });
 
-  it("includes country when provided", async () => {
-    const client = makeClient();
-    mockSuccess({ postal_code: "SW1A", country: "GB", found: true, data: null });
-
-    await client.lookup("SW1A", "GB");
-
-    expect(lastCallBody()).toMatchObject({ zipCode: "SW1A", country: "GB" });
+  it("includes correct error message", async () => {
+    const c = new PostalDataPI({ apiKey: "invalid-key", baseUrl: BASE_URL });
+    await expect(c.lookup("90210")).rejects.toThrow("Invalid API key");
   });
 
-  it("omits country when not provided", async () => {
-    const client = makeClient();
-    mockSuccess({ postal_code: "10001", country: "US", found: false, data: null });
-
-    await client.lookup("10001");
-
-    const body = lastCallBody();
-    expect(body).not.toHaveProperty("country");
+  it("sets status code 401", async () => {
+    const c = new PostalDataPI({ apiKey: "invalid-key", baseUrl: BASE_URL });
+    try {
+      await c.lookup("90210");
+      expect.unreachable("should have thrown");
+    } catch (e) {
+      expect(e).toBeInstanceOf(AuthenticationError);
+      expect((e as AuthenticationError).statusCode).toBe(401);
+    }
   });
 });
 
-describe("validate()", () => {
-  it("sends POST to /validate", async () => {
-    const client = makeClient();
-    mockSuccess({ postal_code: "90210", country: "US", valid: true });
+// -- Lookup tests --
 
-    const result = await client.validate("90210", "US");
+describe("Lookup", () => {
+  requiresKey("US lookup returns city and state", async () => {
+    const result = await client().lookup("90210");
+    expect(result.city).toBe("Beverly Hills");
+    expect(result.state).toBe("California");
+    expect(result.stateAbbreviation).toBe("CA");
+    expect(result.balance).toBeGreaterThan(0);
+  });
 
-    expect(lastCallUrl()).toBe("https://test.example.com/api/validate");
-    expect(lastCallBody()).toMatchObject({ apiKey: "test-key-123", zipCode: "90210", country: "US" });
+  requiresKey("non-US lookup", async () => {
+    const result = await client().lookup("10115", { country: "DE" });
+    expect(result.city).toBe("Berlin");
+  });
+
+  requiresKey("country is case-insensitive", async () => {
+    const result = await client().lookup("10115", { country: "de" });
+    expect(result.city).toBe("Berlin");
+  });
+
+  requiresKey("not found throws NotFoundError", async () => {
+    await expect(client().lookup("00000")).rejects.toThrow(NotFoundError);
+  });
+
+  requiresKey("includes raw response", async () => {
+    const result = await client().lookup("90210");
+    expect(result.raw).toHaveProperty("city");
+    expect(result.raw).toHaveProperty("performance");
+  });
+
+  requiresKey("includes rate limit info", async () => {
+    const result = await client().lookup("90210");
+    expect(result.rateLimit).toBeDefined();
+    expect(typeof result.rateLimit.enabled).toBe("boolean");
+  });
+});
+
+// -- Validate tests --
+
+describe("Validate", () => {
+  requiresKey("valid US zipcode", async () => {
+    const result = await client().validate("90210");
+    expect(result.valid).toBe(true);
+    expect(result.postalCode).toBe("90210");
+  });
+
+  requiresKey("invalid US zipcode", async () => {
+    const result = await client().validate("00000");
+    expect(result.valid).toBe(false);
+  });
+
+  requiresKey("valid UK postcode (outcode)", async () => {
+    const result = await client().validate("SW1A", { country: "GB" });
+    expect(result.valid).toBe(true);
+  });
+
+  requiresKey("valid German postal code", async () => {
+    const result = await client().validate("10115", { country: "DE" });
     expect(result.valid).toBe(true);
   });
 });
 
-describe("citySearch()", () => {
-  it("sends POST to /city with city field", async () => {
-    const client = makeClient();
-    mockSuccess({ city: "Beverly Hills", country: "US", results: [], count: 0 });
+// -- City search tests --
 
-    await client.citySearch("Beverly Hills");
-
-    expect(lastCallUrl()).toBe("https://test.example.com/api/city");
-    expect(lastCallBody()).toMatchObject({ city: "Beverly Hills" });
-    expect(lastCallBody()).not.toHaveProperty("state");
-    expect(lastCallBody()).not.toHaveProperty("country");
+describe("City Search", () => {
+  requiresKey("US city search returns postal codes", async () => {
+    const result = await client().searchCity("Beverly Hills", { state: "CA" });
+    expect(result.postalCodes).toContain("90210");
+    expect(result.postalCodes.length).toBeGreaterThan(0);
   });
 
-  it("includes state and country when provided", async () => {
-    const client = makeClient();
-    mockSuccess({ city: "Springfield", country: "US", results: [], count: 0 });
-
-    await client.citySearch("Springfield", "IL", "US");
-
-    expect(lastCallBody()).toMatchObject({ city: "Springfield", state: "IL", country: "US" });
+  requiresKey("non-US city search", async () => {
+    const result = await client().searchCity("Berlin", { country: "DE" });
+    expect(result.postalCodes.length).toBeGreaterThan(0);
   });
 
-  it("returns count and results array", async () => {
-    const client = makeClient();
-    const mockResult = {
-      city: "Portland",
-      country: "US",
-      results: [
-        { postal_code: "97201", place_name: "Portland", latitude: 45.52, longitude: -122.68, confidence: "HIGH" },
-      ],
-      count: 1,
-    };
-    mockSuccess(mockResult);
-
-    const result = await client.citySearch("Portland", undefined, "US");
-
-    expect(result.count).toBe(1);
-    expect(result.results[0]?.postal_code).toBe("97201");
+  requiresKey("US city without state throws ValidationError", async () => {
+    await expect(client().searchCity("Beverly Hills")).rejects.toThrow(
+      ValidationError
+    );
   });
 });
 
-describe("metazip()", () => {
-  it("sends POST to /metazip", async () => {
-    const client = makeClient();
-    mockSuccess({ postal_code: "10001", country: "US", found: true, data: null });
+// -- Metazip tests --
 
-    await client.metazip("10001", "US");
-
-    expect(lastCallUrl()).toBe("https://test.example.com/api/metazip");
-    expect(lastCallBody()).toMatchObject({ zipCode: "10001", country: "US" });
-  });
-});
-
-describe("about()", () => {
-  it("sends POST to /aboutapi with only apiKey in body", async () => {
-    const client = makeClient();
-    mockSuccess({ api_name: "PostalDataPI", version: "1.0.0", status: "healthy", supported_countries: 70, total_postal_codes: 4600000 });
-
-    const result = await client.about();
-
-    expect(lastCallUrl()).toBe("https://test.example.com/api/aboutapi");
-    expect(lastCallBody()).toEqual({ apiKey: "test-key-123" });
-    expect(result.status).toBe("healthy");
-  });
-});
-
-describe("PostalDataAPIError", () => {
-  it("is thrown on non-2xx responses", async () => {
-    const client = makeClient();
-    mockFailure(401, { message: "Invalid API key" });
-
-    await expect(client.lookup("90210")).rejects.toBeInstanceOf(PostalDataAPIError);
+describe("Metazip", () => {
+  requiresKey("US metazip returns rich metadata", async () => {
+    const result = await client().metazip("90210");
+    expect(result.city).toBe("Beverly Hills");
+    expect(result.postalCode).toBe("90210");
+    expect(result.latitude).toBeTypeOf("number");
+    expect(result.longitude).toBeTypeOf("number");
+    expect(result.meta).toHaveProperty("county");
+    expect(result.meta).toHaveProperty("timezone");
   });
 
-  it("exposes statusCode on the error", async () => {
-    const client = makeClient();
-    mockFailure(404, { message: "Not found" });
-
-    try {
-      await client.lookup("00000");
-    } catch (err) {
-      expect(err).toBeInstanceOf(PostalDataAPIError);
-      expect((err as PostalDataAPIError).statusCode).toBe(404);
-      expect((err as PostalDataAPIError).message).toBe("Not found");
-    }
+  requiresKey("non-US metazip", async () => {
+    const result = await client().metazip("10115", { country: "DE" });
+    expect(result.city).toBe("Berlin");
+    expect(result.latitude).toBeTypeOf("number");
+    expect(result.longitude).toBeTypeOf("number");
   });
 
-  it("exposes the raw response body", async () => {
-    const client = makeClient();
-    const errorBody = { message: "Rate limit exceeded", retryAfter: 60 };
-    mockFailure(429, errorBody);
-
-    try {
-      await client.lookup("90210");
-    } catch (err) {
-      expect((err as PostalDataAPIError).response).toEqual(errorBody);
-    }
-  });
-
-  it("is a proper subclass of Error", () => {
-    const err = new PostalDataAPIError(500, "Server error", null);
-    expect(err).toBeInstanceOf(Error);
-    expect(err.name).toBe("PostalDataAPIError");
-  });
-
-  it("throws PostalDataAPIError with statusCode 0 on network failure", async () => {
-    const client = makeClient();
-    mockFetch.mockRejectedValueOnce(new Error("ECONNREFUSED"));
-
-    try {
-      await client.lookup("90210");
-    } catch (err) {
-      expect(err).toBeInstanceOf(PostalDataAPIError);
-      expect((err as PostalDataAPIError).statusCode).toBe(0);
-      expect((err as PostalDataAPIError).message).toContain("Network error");
-    }
+  requiresKey("meta dict is accessible", async () => {
+    const result = await client().metazip("90210");
+    expect(typeof result.meta).toBe("object");
+    expect(result.meta.state).toBe("California");
   });
 });

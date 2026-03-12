@@ -1,17 +1,6 @@
-# postaldatapi
+# PostalDataPI Node.js SDK
 
-![npm version](https://img.shields.io/npm/v/postaldatapi)
-![license](https://img.shields.io/npm/l/postaldatapi)
-![node](https://img.shields.io/node/v/postaldatapi)
-
-Official Node.js/TypeScript SDK for the [PostalDataPI](https://postaldatapi.com) global postal code API.
-
-- Global coverage: 70+ countries, 4.6M+ postal codes
-- Full TypeScript support with strict types
-- Zero runtime dependencies (native `fetch`)
-- Node.js 18+
-
----
+Official TypeScript/Node.js client for the [PostalDataPI](https://postaldatapi.com) global postal code API. Look up, validate, and search postal codes across 70+ countries with sub-10ms response times.
 
 ## Installation
 
@@ -19,212 +8,114 @@ Official Node.js/TypeScript SDK for the [PostalDataPI](https://postaldatapi.com)
 npm install postaldatapi
 ```
 
----
-
 ## Quick Start
-
-### ESM (TypeScript / modern Node.js)
 
 ```typescript
 import { PostalDataPI } from "postaldatapi";
 
 const client = new PostalDataPI({ apiKey: "your-api-key" });
 
-const result = await client.lookup("90210", "US");
-console.log(result.data?.place_name); // "Beverly Hills"
+// Look up a US ZIP code
+const result = await client.lookup("90210");
+console.log(result.city);               // Beverly Hills
+console.log(result.stateAbbreviation);   // CA
+
+// Look up a German postal code
+const de = await client.lookup("10115", { country: "DE" });
+console.log(de.city);                    // Berlin
+
+// Validate a UK postcode
+const gb = await client.validate("SW1A", { country: "GB" });
+console.log(gb.valid);                   // true
+
+// Search by city name
+const cities = await client.searchCity("Beverly Hills", { state: "CA" });
+console.log(cities.postalCodes);         // ['90209', '90210', '90211', ...]
+
+// Get rich metadata
+const meta = await client.metazip("90210");
+console.log(meta.meta.county);           // Los Angeles County
+console.log(meta.meta.timezone);         // America/Los_Angeles
+console.log(meta.latitude);             // 34.1031
+console.log(meta.longitude);            // -118.4163
 ```
 
-### CommonJS
+## API Methods
 
-```javascript
-const { PostalDataPI } = require("postaldatapi");
+### `client.lookup(postalCode, options?)`
 
-const client = new PostalDataPI({ apiKey: "your-api-key" });
+Returns city and state for a postal code.
 
-client.lookup("EC1A 1BB", "GB").then((result) => {
-  console.log(result.data?.place_name);
-});
-```
+### `client.validate(postalCode, options?)`
 
----
+Checks whether a postal code exists. Returns `ValidateResult` with `.valid` boolean.
 
-## Constructor
+### `client.searchCity(city, options?)`
 
-```typescript
-new PostalDataPI(options: PostalDataPIOptions)
-```
+Finds postal codes matching a city name. `options.state` is required for US queries.
 
-| Option    | Type     | Required | Description                                                   |
-|-----------|----------|----------|---------------------------------------------------------------|
-| `apiKey`  | `string` | Yes      | Your PostalDataPI API key                                     |
-| `baseUrl` | `string` | No       | API base URL. Defaults to `https://postaldatapi.com/api`      |
+### `client.metazip(postalCode, options?)`
 
----
+Returns rich metadata: coordinates, county (US), timezone (US), and all available data source fields.
 
-## Methods
+All methods accept `{ country?: string }` in options. Country defaults to `"US"` if omitted.
 
-### `lookup(postalCode, country?)`
+## Country Support
 
-Look up full data for a postal code.
-
-```typescript
-const result = await client.lookup("10001", "US");
-// result: LookupResponse
-// result.found          — boolean
-// result.data           — PostalCodeRecord | null
-// result.data.place_name
-// result.data.latitude
-// result.data.longitude
-// result.data.confidence  — "HIGH" | "MEDIUM" | "LOW"
-// result.data.sources     — string[]
-```
-
-| Parameter    | Type     | Required | Description                                |
-|--------------|----------|----------|--------------------------------------------|
-| `postalCode` | `string` | Yes      | Postal or zip code                         |
-| `country`    | `string` | No       | ISO 3166-1 alpha-2 code (e.g. `"US"`)     |
-
----
-
-### `validate(postalCode, country?)`
-
-Check whether a postal code is valid.
-
-```typescript
-const result = await client.validate("T2P 3C3", "CA");
-// result: ValidateResponse
-// result.valid           — boolean
-// result.place_name      — string | undefined
-// result.latitude        — number | undefined
-// result.longitude       — number | undefined
-```
-
----
-
-### `citySearch(city, state?, country?)`
-
-Find postal codes for a city name.
-
-```typescript
-const result = await client.citySearch("Berlin", undefined, "DE");
-// result: CitySearchResponse
-// result.count           — number of results
-// result.results         — CitySearchResult[]
-// result.results[0].postal_code
-// result.results[0].latitude
-```
-
-| Parameter | Type     | Required | Description                                          |
-|-----------|----------|----------|------------------------------------------------------|
-| `city`    | `string` | Yes      | City or place name                                   |
-| `state`   | `string` | No       | State, province, or region name or code              |
-| `country` | `string` | No       | ISO 3166-1 alpha-2 code                              |
-
----
-
-### `metazip(postalCode, country?)`
-
-Retrieve enriched metadata for a postal code (population, elevation, timezone, etc.).
-
-```typescript
-const result = await client.metazip("94105", "US");
-// result: MetazipResponse
-// result.data            — PostalCodeRecord | null
-// result.enrichment      — enrichment fields when available
-```
-
----
-
-### `about()`
-
-Retrieve API health status and general information. Does not count against your query quota.
-
-```typescript
-const info = await client.about();
-// info.status               — "healthy" | "degraded" | "down"
-// info.supported_countries  — number
-// info.total_postal_codes   — number
-// info.version              — string
-```
-
----
+Pass any ISO 3166-1 alpha-2 country code: `US`, `GB`, `DE`, `FR`, `CA`, `JP`, `AU`, and 60+ more.
 
 ## Error Handling
 
-All methods throw `PostalDataAPIError` on non-2xx responses or network failures.
-
 ```typescript
-import { PostalDataPI, PostalDataAPIError } from "postaldatapi";
+import { PostalDataPI, NotFoundError, AuthenticationError } from "postaldatapi";
 
 const client = new PostalDataPI({ apiKey: "your-api-key" });
 
 try {
-  const result = await client.lookup("00000", "US");
+  const result = await client.lookup("00000");
 } catch (err) {
-  if (err instanceof PostalDataAPIError) {
-    console.error(`API error ${err.statusCode}: ${err.message}`);
-    console.error("Response body:", err.response);
+  if (err instanceof NotFoundError) {
+    console.log("Postal code not found");
+  } else if (err instanceof AuthenticationError) {
+    console.log("Invalid API key");
   }
 }
 ```
 
-`PostalDataAPIError` properties:
+Error classes: `AuthenticationError` (401), `NotFoundError` (404), `ValidationError` (400), `RateLimitError` (429), `InsufficientBalanceError` (402), `ServerError` (5xx).
 
-| Property     | Type      | Description                                  |
-|--------------|-----------|----------------------------------------------|
-| `statusCode` | `number`  | HTTP status code (0 for network errors)      |
-| `message`    | `string`  | Human-readable error message                 |
-| `response`   | `unknown` | Raw response body from the API               |
-
----
-
-## Alternate Base URL
-
-The API is also accessible at `https://zipdatapi.com/api`. Both domains point to the same backend.
+## Configuration
 
 ```typescript
 const client = new PostalDataPI({
-  apiKey: "your-api-key",
-  baseUrl: "https://zipdatapi.com/api",
+  apiKey: "your-key",
+  baseUrl: "https://staging.postaldatapi.com",  // override for staging
+  timeout: 30_000,  // milliseconds
 });
 ```
 
----
+## Account Balance
 
-## TypeScript Types
-
-All types are exported from the package root:
+Every response includes your current account balance:
 
 ```typescript
-import type {
-  PostalCodeRecord,
-  LookupResponse,
-  ValidateResponse,
-  CitySearchResponse,
-  CitySearchResult,
-  MetazipResponse,
-  AboutResponse,
-  PostalDataPIOptions,
-} from "postaldatapi";
+const result = await client.lookup("90210");
+console.log(`Remaining balance: $${result.balance.toFixed(2)}`);
 ```
 
----
+## TypeScript
+
+Full TypeScript support with exported types:
+
+```typescript
+import type { LookupResult, ValidateResult, MetazipResult } from "postaldatapi";
+```
 
 ## Requirements
 
-- Node.js >= 18.0.0 (native `fetch` required)
-- For older Node.js, polyfill `globalThis.fetch` before use
-
----
+- Node.js 18+ (uses native `fetch`)
+- Zero runtime dependencies
 
 ## License
 
-MIT. Copyright (c) 2026 PostalDataPI.
-
----
-
-## Links
-
-- [API Documentation](https://postaldatapi.com/docs)
-- [Sign Up for an API Key](https://postaldatapi.com)
-- [Report Issues](https://github.com/ThomIves/postaldatapi-node/issues)
+MIT

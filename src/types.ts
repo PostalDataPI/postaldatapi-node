@@ -1,99 +1,86 @@
-/**
- * Core postal code record returned by the API.
- */
-export interface PostalCodeRecord {
-  postal_code: string;
-  place_name: string;
-  latitude: number;
-  longitude: number;
-  confidence: "HIGH" | "MEDIUM" | "LOW" | string;
-  sources: string[];
-  /** ISO 3166-1 alpha-2 country code */
-  country_code?: string;
-  /** State, province, or region name */
-  state?: string;
-  /** State, province, or region code */
-  state_code?: string;
-  /** County or district */
-  county?: string;
-  /** Timezone identifier (e.g. "America/New_York") */
-  timezone?: string;
+/** Rate limit status for a single time window. */
+export interface RateLimitWindow {
+  limit: number | null;
+  current: number | null;
+  approachingLimit: boolean;
 }
 
-/**
- * Response from POST /api/lookup
- */
-export interface LookupResponse {
-  postal_code: string;
-  country: string;
-  data: PostalCodeRecord | null;
-  found: boolean;
+/** Rate limit status across all time windows. */
+export interface RateLimit {
+  enabled: boolean;
+  perMinute: RateLimitWindow;
+  perHour: RateLimitWindow;
+  perDay: RateLimitWindow;
 }
 
-/**
- * Response from POST /api/validate
- */
-export interface ValidateResponse {
-  postal_code: string;
-  country: string;
-  valid: boolean;
-  place_name?: string;
-  latitude?: number;
-  longitude?: number;
-  confidence?: string;
-}
-
-/**
- * A single result in a city search response.
- */
-export interface CitySearchResult {
-  postal_code: string;
-  place_name: string;
-  state?: string;
-  state_code?: string;
-  latitude: number;
-  longitude: number;
-  confidence: string;
-}
-
-/**
- * Response from POST /api/city
- */
-export interface CitySearchResponse {
+/** Result from a postal code lookup. */
+export interface LookupResult {
+  /** City or place name. */
   city: string;
-  country: string;
-  results: CitySearchResult[];
-  count: number;
+  /** Full state/region name (may be empty for non-US). */
+  state: string;
+  /** State abbreviation, e.g. "CA" (may be empty for non-US). */
+  stateAbbreviation: string;
+  /** Remaining account balance in USD. */
+  balance: number;
+  /** Current rate limit status. */
+  rateLimit: RateLimit;
+  /** Complete raw API response. */
+  raw: Record<string, unknown>;
 }
 
-/**
- * Enriched metadata block returned by POST /api/metazip
- */
-export interface MetazipResponse {
-  postal_code: string;
-  country: string;
-  data: PostalCodeRecord | null;
-  found: boolean;
-  /** Additional enrichment fields when available */
-  enrichment?: {
-    population?: number;
-    area_km2?: number;
-    elevation_m?: number;
-    utc_offset?: number;
-    dst_observed?: boolean;
-    [key: string]: unknown;
-  };
+/** Result from postal code validation. */
+export interface ValidateResult {
+  /** Whether the postal code exists. */
+  valid: boolean;
+  /** The postal code that was validated. */
+  postalCode: string;
+  /** Remaining account balance in USD. */
+  balance: number;
+  /** Current rate limit status. */
+  rateLimit: RateLimit;
+  /** Complete raw API response. */
+  raw: Record<string, unknown>;
 }
 
-/**
- * Response from POST /api/aboutapi
- */
-export interface AboutResponse {
-  api_name: string;
-  version: string;
-  status: "healthy" | "degraded" | "down" | string;
-  supported_countries: number;
-  total_postal_codes: number;
-  documentation_url?: string;
-  [key: string]: unknown;
+/** Result from a city search. */
+export interface CitySearchResult {
+  /** List of postal codes matching the city search. */
+  postalCodes: string[];
+  /** Remaining account balance in USD. */
+  balance: number;
+  /** Current rate limit status. */
+  rateLimit: RateLimit;
+  /** Complete raw API response. */
+  raw: Record<string, unknown>;
+}
+
+/** Result from a metazip (rich metadata) lookup. */
+export interface MetazipResult {
+  /** All metadata fields returned by the API. */
+  meta: Record<string, unknown>;
+  /** The queried postal code. */
+  postalCode: string;
+  /** City/place name. */
+  city: string;
+  /** Latitude coordinate. */
+  latitude: number | null;
+  /** Longitude coordinate. */
+  longitude: number | null;
+  /** Remaining account balance in USD. */
+  balance: number;
+  /** Current rate limit status. */
+  rateLimit: RateLimit;
+  /** Complete raw API response. */
+  raw: Record<string, unknown>;
+}
+
+/** Options for constructing the PostalDataPI client. */
+export interface PostalDataPIOptions {
+  /** Your PostalDataPI API key. */
+  apiKey: string;
+  /** API base URL. Override for staging or local development. */
+  baseUrl?: string;
+  /** Request timeout in milliseconds. Default: 10000. */
+  timeout?: number;
 }
