@@ -14,6 +14,9 @@ export type {
   ValidateResult,
   CitySearchResult,
   MetazipResult,
+  BulkValidateInput,
+  BulkValidateRecord,
+  BulkValidateResult,
   RateLimit,
   RateLimitWindow,
 } from "./types";

@@ -8,6 +8,9 @@ import {
   ValidationError,
 } from "./errors";
 import type {
+  BulkValidateInput,
+  BulkValidateRecord,
+  BulkValidateResult,
   CitySearchResult,
   LookupResult,
   MetazipResult,
@@ -118,6 +121,59 @@ export class PostalDataPI {
   }
 
   /**
+   * Validate up to 1,000 postal codes in a single request.
+   *
+   * Same flat per-record price as `validate` ($0.000028/record). Mixed
+   * countries supported. Per-record errors are reported in the `results`
+   * array, not as exceptions.
+   *
+   * @param records - Array of `{postalCode, countryCode}`. Max 1,000.
+   *
+   * @example
+   * ```ts
+   * const result = await client.validateBulk([
+   *   { postalCode: "90210", countryCode: "US" },
+   *   { postalCode: "SW1A 1AA", countryCode: "GB" },
+   * ]);
+   * for (const r of result.results) {
+   *   console.log(r.postalCode, r.valid, r.normalized, r.reason);
+   * }
+   * console.log(`Cost: $${result.totalCost}, Balance: $${result.balance}`);
+   * ```
+   */
+  async validateBulk(records: BulkValidateInput[]): Promise<BulkValidateResult> {
+    if (!Array.isArray(records) || records.length === 0) {
+      throw new Error("validateBulk requires a non-empty records array");
+    }
+    const payload = {
+      apiKey: this.apiKey,
+      records: records.map((r) => ({
+        postalCode: r.postalCode,
+        countryCode: (r.countryCode ?? "").toUpperCase(),
+      })),
+    };
+
+    const data = await this.request("/api/validate-bulk", payload);
+
+    const rawResults = (data.results as Record<string, unknown>[] | undefined) ?? [];
+    const results: BulkValidateRecord[] = rawResults.map((row) => ({
+      postalCode: (row.postalCode as string) ?? "",
+      countryCode: (row.countryCode as string) ?? "",
+      valid: (row.valid as boolean) ?? false,
+      normalized: (row.normalized as string | null) ?? null,
+      reason: (row.reason as BulkValidateRecord["reason"]) ?? null,
+    }));
+
+    return {
+      results,
+      totalCost: (data.totalCost as number) ?? 0,
+      balance: (data.balance as number) ?? 0,
+      rateLimit: parseRateLimit(data),
+      raw: data,
+    };
+  }
+
+  /**
    * Search for postal codes by city name.
    *
    * @param city - City name to search for.
@@ -197,7 +253,7 @@ export class PostalDataPI {
 
   private async request(
     path: string,
-    payload: Record<string, string>
+    payload: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
     const url = this.baseUrl + path;
 

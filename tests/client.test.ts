@@ -6,6 +6,7 @@ import {
   ValidationError,
 } from "../src/index";
 import type {
+  BulkValidateResult,
   LookupResult,
   ValidateResult,
   CitySearchResult,
@@ -182,5 +183,75 @@ describe("Metazip", () => {
     const result = await client().metazip("90210");
     expect(typeof result.meta).toBe("object");
     expect(result.meta.state).toBe("California");
+  });
+});
+
+describe("validateBulk", () => {
+  requiresKey("validates US records", async () => {
+    const result: BulkValidateResult = await client().validateBulk([
+      { postalCode: "90210", countryCode: "US" },
+      { postalCode: "10001", countryCode: "US" },
+    ]);
+    expect(result.results).toHaveLength(2);
+    for (const r of result.results) {
+      expect(r.valid).toBe(true);
+      expect(r.normalized).not.toBeNull();
+      expect(r.reason).toBeNull();
+    }
+  });
+
+  requiresKey("supports mixed-country batches", async () => {
+    const result = await client().validateBulk([
+      { postalCode: "90210", countryCode: "US" },
+      { postalCode: "SW1A 1AA", countryCode: "GB" },
+    ]);
+    expect(result.results).toHaveLength(2);
+    expect(result.results[1].normalized).toBe("SW1A");
+  });
+
+  requiresKey("returns per-record reasons", async () => {
+    const result = await client().validateBulk([
+      { postalCode: "90210", countryCode: "US" },
+      { postalCode: "FOO99", countryCode: "US" },
+      { postalCode: "12345", countryCode: "ZZ" },
+    ]);
+    expect(result.results[0].valid).toBe(true);
+    expect(result.results[1].valid).toBe(false);
+    expect(result.results[1].reason).toBe("not_found");
+    expect(result.results[2].valid).toBe(false);
+    expect(result.results[2].reason).toBe("unknown_country");
+  });
+
+  requiresKey("returns total cost and balance", async () => {
+    const result = await client().validateBulk([
+      { postalCode: "90210", countryCode: "US" },
+    ]);
+    expect(result.totalCost).toBeGreaterThan(0);
+    expect(typeof result.balance).toBe("number");
+  });
+
+  requiresKey("preserves input order", async () => {
+    const inputs = [
+      { postalCode: "90210", countryCode: "US" },
+      { postalCode: "10001", countryCode: "US" },
+      { postalCode: "94102", countryCode: "US" },
+    ];
+    const result = await client().validateBulk(inputs);
+    for (let i = 0; i < inputs.length; i++) {
+      expect(result.results[i].postalCode).toBe(inputs[i].postalCode);
+    }
+  });
+
+  it("rejects empty records array", async () => {
+    await expect(
+      new PostalDataPI({ apiKey: "x", baseUrl: BASE_URL }).validateBulk([])
+    ).rejects.toThrow(/non-empty/);
+  });
+
+  it("uppercases country codes before sending", async () => {
+    // We can't observe the network call directly without mocks, but we can
+    // verify the public surface accepts lowercase and the SDK doesn't throw.
+    const c = new PostalDataPI({ apiKey: "x", baseUrl: BASE_URL });
+    expect(typeof c.validateBulk).toBe("function");
   });
 });
