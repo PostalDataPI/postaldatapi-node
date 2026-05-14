@@ -215,7 +215,7 @@ export class PostalDataPI {
    * @param postalCode - The postal code to look up.
    * @param options.country - ISO 3166-1 alpha-2 country code. Default: "US".
    */
-  async metazip(
+  async metacode(
     postalCode: string,
     options: { country?: string } = {}
   ): Promise<MetazipResult> {
@@ -228,7 +228,7 @@ export class PostalDataPI {
       payload.country = country;
     }
 
-    const data = await this.request("/api/metazip", payload);
+    const data = await this.request("/api/metacode", payload);
 
     const meta = (data.meta as Record<string, unknown>) ?? {};
     // US uses "city", non-US uses "placeName"
@@ -247,6 +247,37 @@ export class PostalDataPI {
       rateLimit: parseRateLimit(data),
       raw: data,
     };
+  }
+
+  /**
+   * Deprecated alias for {@link metacode}. Emits a console.warn the first
+   * time it is called per process; functionally identical to metacode().
+   * Kept indefinitely for backward compatibility with code written against
+   * postaldatapi <= 0.2.0. New code should call metacode() directly —
+   * "metacode" is brand-neutral and works for ZIP codes, postal codes,
+   * postcodes, PLZ, etc.
+   *
+   * @deprecated Use {@link metacode} instead.
+   */
+  async metazip(
+    postalCode: string,
+    options: { country?: string } = {}
+  ): Promise<MetazipResult> {
+    PostalDataPI._warnMetazipOnce();
+    return this.metacode(postalCode, options);
+  }
+
+  /** Emit the deprecation warning at most once per process. */
+  private static _metazipWarned = false;
+  private static _warnMetazipOnce(): void {
+    if (PostalDataPI._metazipWarned) return;
+    PostalDataPI._metazipWarned = true;
+    // eslint-disable-next-line no-console
+    console.warn(
+      "[postaldatapi] PostalDataPI.metazip() is deprecated; use metacode() " +
+        "instead. Both methods return identical data and hit the same " +
+        "/api/metacode endpoint as of SDK v0.3.0."
+    );
   }
 
   // -- Internal --

@@ -120,3 +120,10 @@ export interface PostalDataPIOptions {
   /** Request timeout in milliseconds. Default: 10000. */
   timeout?: number;
 }
+
+/**
+ * Forward-looking alias for {@link MetazipResult}, added in v0.3.0 alongside
+ * the metazip → metacode rename. Both names refer to the same shape; use
+ * whichever feels right (we recommend `MetacodeResult` for new code).
+ */
+export type MetacodeResult = MetazipResult;

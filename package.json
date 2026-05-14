@@ -1,6 +1,6 @@
 {
   "name": "postaldatapi",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Official Node.js/TypeScript SDK for the PostalDataPI global postal code API",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

@@ -13,6 +13,7 @@ export type {
   LookupResult,
   ValidateResult,
   CitySearchResult,
+  MetacodeResult,
   MetazipResult,
   BulkValidateInput,
   BulkValidateRecord,

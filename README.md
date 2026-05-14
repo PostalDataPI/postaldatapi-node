@@ -33,7 +33,7 @@ const cities = await client.searchCity("Beverly Hills", { state: "CA" });
 console.log(cities.postalCodes);         // ['90209', '90210', '90211', ...]
 
 // Get rich metadata
-const meta = await client.metazip("90210");
+const meta = await client.metacode("90210");
 console.log(meta.meta.county);           // Los Angeles County
 console.log(meta.meta.timezone);         // America/Los_Angeles
 console.log(meta.latitude);             // 34.1031
@@ -54,9 +54,11 @@ Checks whether a postal code exists. Returns `ValidateResult` with `.valid` bool
 
 Finds postal codes matching a city name. `options.state` is required for US queries.
 
-### `client.metazip(postalCode, options?)`
+### `client.metacode(postalCode, options?)`
 
 Returns rich metadata: coordinates, county (US), timezone (US), and all available data source fields.
+
+(Available as of v0.3.0. The earlier name `client.metazip()` is preserved as a deprecated alias — calling it emits a console.warn once per process. Both methods return identical data.)
 
 All methods accept `{ country?: string }` in options. Country defaults to `"US"` if omitted.
 
